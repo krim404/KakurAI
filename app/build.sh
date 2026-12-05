@@ -21,6 +21,8 @@ runtime_sha256() {
   esac
 }
 
+VERSION="${KAKURAI_VERSION:-0.0.0}"
+VERSION="${VERSION#v}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$ROOT/build/app"
 PAYLOAD="$OUT/payload"
@@ -128,7 +130,7 @@ EOF
   <key>CFBundleExecutable</key><string>KakurAI</string>
   <key>CFBundleIconFile</key><string>kakurai</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${KAKURAI_VERSION:-0.0.0}</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>13.5</string>
 </dict></plist>
 EOF
@@ -147,7 +149,7 @@ windows() { # NSIS installer
   cp -R "$PAYLOAD" "$stage/app"
   cp "$PAYLOAD/kakurai.default.env" "$stage/"
   icotool -c -o "$stage/kakurai.ico" "$OUT/kakurai.png"
-  makensis -V2 -DVERSION="${KAKURAI_VERSION:-0.0.0}" -DSTAGE="$stage" -DOUTFILE="$DIST/KakurAI-Setup-x64.exe" \
+  makensis -V2 -DVERSION="$VERSION" -DSTAGE="$stage" -DOUTFILE="$DIST/KakurAI-Setup-x64.exe" \
     "$ROOT/app/installer.nsi"
 }
 

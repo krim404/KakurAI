@@ -1,7 +1,8 @@
 name: Desktop
 
-# The local programs (app/build.sh): Linux AppImages, macOS apps, Windows installer. A tag v*
-# publishes them as a GitHub release; every other run keeps them as workflow artifacts.
+# The local programs (app/build.sh): Linux AppImages, macOS apps, Windows installer, each started
+# and smoke-tested on its system (app/smoke.mjs). A tag v* publishes them as a GitHub release once
+# every test passed; other runs keep them as workflow artifacts.
 on:
   push:
     branches: [main]
@@ -33,10 +34,58 @@ jobs:
           name: kakurai-desktop
           path: build/app/dist/*
           retention-days: 7
-      - if: startsWith(github.ref, 'refs/tags/v')
-        run: >-
-          gh release create "$GITHUB_REF_NAME" build/app/dist/*
+
+  test-linux:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: kakurai-desktop
+          path: dist
+      - run: chmod +x dist/KakurAI-x86_64.AppImage && node app/smoke.mjs dist/KakurAI-x86_64.AppImage
+
+  test-macos:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: kakurai-desktop
+          path: dist
+      - run: unzip -q dist/KakurAI-macos-arm64.zip -d mac && node app/smoke.mjs mac/KakurAI.app/Contents/MacOS/KakurAI
+
+  test-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: kakurai-desktop
+          path: dist
+      - name: Install silently
+        shell: pwsh
+        run: Start-Process -Wait -FilePath dist\KakurAI-Setup-x64.exe -ArgumentList '/S'
+      - name: Smoke test
+        shell: pwsh
+        run: node app/smoke.mjs "$env:LOCALAPPDATA\Programs\KakurAI\node\node.exe" "$env:LOCALAPPDATA\Programs\KakurAI\app\launcher.mjs"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test-linux, test-macos, test-windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kakurai-desktop
+          path: dist
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY"
           --title "KakurAI $GITHUB_REF_NAME"
-          --notes "Local KakurAI - Windows installer, macOS apps, Linux AppImages."
+          --notes "Local KakurAI - Windows installer, macOS apps, Linux AppImages. Proof of concept."
         env:
           GH_TOKEN: ${{ github.token }}
