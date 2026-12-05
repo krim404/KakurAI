@@ -1,6 +1,6 @@
 // Smoke test of an installed KakurAI program (.github/workflows/desktop.yml): starts it without a
-// browser, then checks the page, its settings and that the relay refuses an upgrade without a
-// login token, and stops it. The guest image is not fetched (no /distros/ request).
+// browser, then checks the page (or the download progress page before it), its settings and that
+// the relay refuses an upgrade without a login token, and stops it.
 //
 //   node app/smoke.mjs <program> [args...]
 import { spawn } from "node:child_process";
@@ -47,8 +47,11 @@ async function main() {
     }
   }
   if (!settings.oidc?.issuer) throw new Error(`no login configured: ${JSON.stringify(settings)}`);
+  // Until the guest image is downloaded, / is the progress page; afterwards the isolated page.
   const page = await fetch(`${ORIGIN}/`);
-  if (page.status !== 200 || page.headers.get("cross-origin-embedder-policy") !== "require-corp") {
+  const body = await page.text();
+  const isolated = page.headers.get("cross-origin-embedder-policy") === "require-corp";
+  if (page.status !== 200 || !(isolated || body.includes("<progress"))) {
     throw new Error(`page: ${page.status}, COEP ${page.headers.get("cross-origin-embedder-policy")}`);
   }
   const wisp = await wispStatus();

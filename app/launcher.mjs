@@ -81,17 +81,21 @@ function openBrowser(url) {
 
 /**
  * The front server: HTTP to the page server, WebSocket upgrades on /wisp/ to the relay; until the
- * guest image is on disk, the progress page (the guest would read what is not downloaded yet).
+ * guest image is on disk, the progress page instead of the page and no /distros/ (the guest would
+ * read what is not downloaded yet).
  */
 function frontServer(pagePort, relayPort) {
   const server = http.createServer((req, res) => {
     if (!guest.ready) {
-      if (req.method === "GET" && new URL(req.url ?? "/", "http://x").pathname === "/") {
+      const p = new URL(req.url ?? "/", "http://x").pathname;
+      if (p === "/") {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }).end(progressPage());
-      } else {
-        res.writeHead(503, { "retry-after": "3" }).end();
+        return;
       }
-      return;
+      if (p.startsWith("/distros/")) {
+        res.writeHead(503, { "retry-after": "3" }).end();
+        return;
+      }
     }
     const up = http.request({ host: LOOPBACK, port: pagePort, method: req.method, path: req.url, headers: req.headers }, (r) => {
       res.writeHead(r.statusCode ?? 502, r.headers);
