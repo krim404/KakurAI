@@ -1,0 +1,23 @@
+diff --git a/dist/input.js b/dist/input.js
+index 78a86ffd96eec03222777f40e9db6a0561684c3f..31e691873ad816e809cf2889f28125c871b47e0f 100644
+--- a/dist/input.js
++++ b/dist/input.js
+@@ -67,6 +67,7 @@ const FIXED_KEYS = {
+     F12: "\x1b[24~",
+ };
+ const COMPOSITION_INPUT_DEDUP_MS = 250;
++const APPLE = typeof navigator !== "undefined" && /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+ const SCROLLBACK_BOTTOM_TOLERANCE = 5;
+ // iOS needs a deletable value to keep emitting input events for held Backspace.
+ const TOUCH_INPUT_PLACEHOLDER = "\u200b";
+@@ -815,6 +816,10 @@ export class InputHandler {
+         view?.removeEventListener("mouseup", this._onMouseUp);
+     }
+     keyToSequence(e) {
++        // KakurAI: on Apple platforms Option types the layout's characters (Option+L is "@" on a
++        // German layout), as macOS's Terminal does by default, instead of acting as Meta.
++        if (APPLE && e.altKey && !e.ctrlKey && !e.metaKey && Array.from(e.key).length === 1 && e.key.codePointAt(0) >= 0x20)
++            return e.key;
+         if (this.getBridge()?.modifyOtherKeys?.() === 2) {
+             const other = modifyOtherKeysSequence(e);
+             if (other !== null)

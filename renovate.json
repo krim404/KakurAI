@@ -1,0 +1,65 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests",
+    "group:allNonMajor"
+  ],
+  "platformAutomerge": true,
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "before 6am"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Versions and commits pinned as Dockerfile build args, annotated by a # renovate: line directly above the ARG",
+      "managerFilePatterns": [
+        "/^Dockerfile$/",
+        "/^app/build\\.sh$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?\\s+ARG \\w+=(?<currentValue>\\S+)",
+        "# renovate: datasource=(?<datasource>git-refs) depName=(?<depName>\\S+) branch=(?<currentValue>\\S+)\\s+ARG \\w+=(?<currentDigest>[a-f0-9]{40})"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Versions of tools that launchers install on first start, annotated by a // renovate: line directly above the constant",
+      "managerFilePatterns": [
+        "/^desktop/web/src/apps/.+\\.ts$/"
+      ],
+      "matchStrings": [
+        "// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+const \\w+ = \"(?<currentValue>[^\"]+)\""
+      ]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The guest build runs or probes every installed tool, and the page's typecheck gates the rest; non-major updates arrive as one merge request",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest",
+        "pin",
+        "pinDigest"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "unkernel moves the kernel, its ABI and the page's SDK fork together: read the release notes and update by hand (the Debian image's checksum, the fork in desktop/js)",
+      "matchDepNames": [
+        "unkernel",
+        "pithings/unkernel"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Zed is pinned with its tarball's checksum, which an update must change by hand",
+      "matchDepNames": [
+        "zed-industries/zed"
+      ],
+      "automerge": false
+    }
+  ]
+}

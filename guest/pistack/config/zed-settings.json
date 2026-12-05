@@ -1,0 +1,12 @@
+{
+  "agent_servers": {
+    "opencode": {
+      "command": "opencode",
+      "args": ["acp"]
+    }
+  },
+  "telemetry": {
+    "diagnostics": false,
+    "metrics": false
+  }
+}

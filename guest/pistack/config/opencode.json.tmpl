@@ -1,0 +1,92 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "zad/kubeai/qwen38-flash-next-guarded",
+  "provider": {
+    "hrz": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "HRZ Gateway",
+      "options": {
+        "baseURL": "",
+        "apiKey": "{env:HRZ_API_KEY}"
+      },
+      "models": {
+        "anthropic/claude-opus-5": {
+          "name": "HRZ Claude Opus 5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          }
+        },
+        "anthropic/claude-sonnet-5": {
+          "name": "HRZ Claude Sonnet 5",
+          "limit": {
+            "context": 1000000,
+            "output": 128000
+          }
+        },
+        "anthropic/claude-haiku-4-5": {
+          "name": "HRZ Claude Haiku 4.5",
+          "limit": {
+            "context": 200000,
+            "output": 64000
+          }
+        },
+        "openai/gpt-5.6-terra": {
+          "name": "HRZ GPT-5.6 Terra",
+          "limit": {
+            "context": 922000,
+            "output": 128000
+          }
+        },
+        "vertex_ai/gemini-3.6-flash": {
+          "name": "HRZ Gemini 3.6 Flash",
+          "limit": {
+            "context": 1048576,
+            "output": 65536
+          }
+        }
+      }
+    },
+    "zad": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "ZAD LiteLLM",
+      "options": {
+        "baseURL": "",
+        "apiKey": "{env:ZAD_LLM_API_KEY}"
+      },
+      "models": {
+        "claude-opus-5-5": {
+          "name": "ZAD Claude Opus 5.5"
+        },
+        "claude-sonnet-5-5": {
+          "name": "ZAD Claude Sonnet 5.5"
+        },
+        "claude-haiku-5-5": {
+          "name": "ZAD Claude Haiku 5.5"
+        },
+        "kubeai/qwen38-flash-next-guarded": {
+          "name": "ZAD Qwen 3.8 Flash Next (agent-guard)"
+        },
+        "kubeai/qwen38-flash-next": {
+          "name": "ZAD Qwen 3.8 Flash Next"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "n8n": {
+      "type": "local",
+      "enabled": true,
+      "command": [
+        "n8n-mcp"
+      ],
+      "environment": {
+        "N8N_API_URL": "http://n8n.vdi.svc.cluster.local",
+        "N8N_API_KEY": "{env:N8N_API_KEY}",
+        "MCP_MODE": "stdio",
+        "LOG_LEVEL": "error",
+        "DISABLE_CONSOLE_OUTPUT": "true"
+      }
+    }
+  }
+}

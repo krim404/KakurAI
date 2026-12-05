@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Guest images, data disks, build output
+build/
+*.img
+*.erofs
+*.ext4
+*.log
+
+# Page build output and the kernel copy the dev server stages
+desktop/distros/
+desktop/web/kernel/
+desktop/web/public/distros/
+desktop/web/.output/
+desktop/web/.vercel/
+desktop/web/.wland-local/
+desktop/web/.nitro/
+dist/
+*.tsbuildinfo
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Internal planning notes (not published)
+docs/plan.md
+docs/remote.md
+AGENTS.md
+bench/
+
+# Copied from the unkernel package at build time
+desktop/THIRD-PARTY.md

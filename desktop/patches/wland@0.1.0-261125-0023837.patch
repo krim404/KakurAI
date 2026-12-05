@@ -1,0 +1,92 @@
+diff --git a/dist/input.mjs b/dist/input.mjs
+index bba164f11f5f172c83ff682cf485565f18de7b4d..3f0b07c552fe97bd123fe163bd94862b6f5132de 100644
+--- a/dist/input.mjs
++++ b/dist/input.mjs
+@@ -7,6 +7,37 @@
+ 
+ import { ROLE_POPUP, ROLE_TOPLEVEL } from "./engine.mjs";
+ 
++// KakurAI: the compositor's keymap is US. A key whose character differs on the browser's layout
++// is typed as the US key (and Shift) that gives that character; one without a US key goes as
++// text-input text; dead keys are dropped (their composed character follows).
++const US_KEYS = {
++	Backquote: "`~", Digit1: "1!", Digit2: "2@", Digit3: "3#", Digit4: "4$", Digit5: "5%", Digit6: "6^",
++	Digit7: "7&", Digit8: "8*", Digit9: "9(", Digit0: "0)", Minus: "-_", Equal: "=+", BracketLeft: "[{",
++	BracketRight: "]}", Backslash: "\\|", Semicolon: ";:", Quote: "'\"", Comma: ",<", Period: ".>", Slash: "/?",
++	Space: "  ",
++};
++for (let c = 65; c <= 90; c++) US_KEYS[`Key${String.fromCharCode(c)}`] = String.fromCharCode(c + 32, c);
++/** The US key and Shift that give a character. */
++const US_CHAR = new Map();
++for (const [name, pair] of Object.entries(US_KEYS)) {
++	US_CHAR.set(pair[0], { name, shift: false });
++	if (pair[1] !== pair[0]) US_CHAR.set(pair[1], { name, shift: true });
++}
++/** The character a key event types, when the US keymap would type another for its physical key; else null. */
++function layoutChar(ev) {
++	if ([...ev.key].length !== 1) return null;
++	const altGr = ev.ctrlKey && ev.altKey;
++	if ((ev.ctrlKey || ev.metaKey) && !altGr) return null;
++	const pair = US_KEYS[ev.code];
++	if (pair && pair[ev.shiftKey ? 1 : 0] === ev.key && !ev.altKey) return null;
++	return ev.key;
++}
++/** With Ctrl or Meta (no AltGr): the US letter key of the layout's letter, for shortcuts; else undefined. */
++function shortcutKey(ev) {
++	if (!(ev.ctrlKey || ev.metaKey) || ev.altKey || !/^[a-z]$/i.test(ev.key)) return undefined;
++	return EVDEV[`Key${ev.key.toUpperCase()}`];
++}
++
+ function clipboardChord(ev, apple) {
+ 	if (ev.altKey) return null;
+ 	const mod = apple ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey;
+@@ -467,11 +498,36 @@ export function createInput(options) {
+ 		sendKey(conn, KEY_CTRL, false);
+ 		for (const m of metas) if (metaHeld.has(m)) press(conn, m);
+ 	}
++	// KakurAI: physical keys typed as other US keys (layoutChar), their keyup then sends nothing.
++	const typed = new Map();
++	const LAYOUT_MODS = ["ShiftLeft", "ShiftRight", "AltLeft", "AltRight", "ControlLeft", "ControlRight"].map((n) => EVDEV[n]);
++	function typeChar(conn, ch) {
++		const us = US_CHAR.get(ch);
++		if (!us) { later(() => engine.textInputCommit(conn, ch)); return; }
++		const held = LAYOUT_MODS.filter((m) => pressed.has(m));
++		for (const m of held) sendKey(conn, m, false);
++		const key = EVDEV[us.name], shift = EVDEV.ShiftLeft;
++		if (us.shift) sendKey(conn, shift, true);
++		sendKey(conn, key, true);
++		sendKey(conn, key, false);
++		if (us.shift) sendKey(conn, shift, false);
++		for (const m of held) sendKey(conn, m, true);
++	}
+ 	sink.addEventListener("keydown", (ev) => {
+ 		readLocks(ev);
+ 		if (!active || ev.isComposing || ev.keyCode === 229) return;
+ 		clipboard?.gesture();
+-		const code = EVDEV[ev.code];
++		if (ev.key === "Dead") { ev.preventDefault(); return; }
++		const ch = EVDEV[ev.code] !== undefined && !MODIFIERS.has(EVDEV[ev.code]) ? layoutChar(ev) : null;
++		if (ch !== null) {
++			typed.set(ev.code, true);
++			typeChar(active.conn, ch);
++			ev.preventDefault();
++			return;
++		}
++		const shortcut = shortcutKey(ev);
++		if (shortcut !== undefined && shortcut !== EVDEV[ev.code]) typed.set(ev.code, shortcut);
++		const code = shortcut ?? EVDEV[ev.code];
+ 		if (code !== undefined) {
+ 			const conn = active.conn;
+ 			syncLocks(ev);
+@@ -496,7 +552,10 @@ export function createInput(options) {
+ 	sink.addEventListener("keyup", (ev) => {
+ 		readLocks(ev);
+ 		if (!active || ev.isComposing) return;
+-		const code = EVDEV[ev.code];
++		const sent = typed.get(ev.code);
++		typed.delete(ev.code);
++		if (sent === true) { ev.preventDefault(); return; }
++		const code = sent ?? EVDEV[ev.code];
+ 		if (code === undefined) return;
+ 		ev.preventDefault();
+ 		syncLocks(ev);

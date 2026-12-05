@@ -1,0 +1,7 @@
+packages:
+  - web
+minimumReleaseAgeExclude:
+  - wland
+patchedDependencies:
+  '@wterm/dom@0.5.10': patches/@wterm__dom@0.5.10.patch
+  wland@0.1.0-261125-0023837: patches/wland@0.1.0-261125-0023837.patch

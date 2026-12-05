@@ -1,0 +1,13 @@
+{
+  "name": "kakurai-page",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node serve.mjs"
+  },
+  "dependencies": {
+    "@mercuryworkshop/wisp-js": "0.5.4",
+    "@xterm/xterm": "6.0.0",
+    "unkernel": "0.3.0-261202-b033dc7"
+  }
+}

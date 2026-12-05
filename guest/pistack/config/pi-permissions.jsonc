@@ -1,0 +1,41 @@
+// pi-permission-system global policy — "auto mode with gate".
+// Autonomous (allow) by default; ask before destructive ops; hard-deny protected mounts.
+// Mirrors the CLAUDE.md safety rules. Wildcards are last-match-wins (broad first, specific later).
+{
+  "defaultPolicy": {
+    "tools": "allow",
+    "bash": "allow",
+    "mcp": "allow",
+    "skills": "allow",
+    "special": "ask"
+  },
+
+  // Bash: auto for normal commands, gate the dangerous ones, block protected mounts.
+  "bash": {
+    "*": "allow",
+    "sudo *": "ask",
+    "rm -rf*": "ask",
+    "rm -fr*": "ask",
+    "git reset*": "ask",
+    "git checkout*": "ask",
+    "git revert*": "ask",
+    "git clean *": "ask",
+    "git push*": "ask",
+    "dd *": "ask",
+    "mkfs*": "deny",
+    "*/mnt/R20*": "deny",
+    "*/mnt/R12*": "deny",
+    "*/mnt/R5*": "deny"
+  },
+
+  // MCP auto.
+  "mcp": { "*": "allow" },
+
+  // File tools writing/reading OUTSIDE the project dir: ask; protected mounts: hard deny.
+  "special": {
+    "external_directory": "ask",
+    "external_directory:/mnt/R20/*": "deny",
+    "external_directory:/mnt/R12/*": "deny",
+    "external_directory:/mnt/R5/*": "deny"
+  }
+}

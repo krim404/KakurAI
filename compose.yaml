@@ -1,0 +1,36 @@
+# KakurAI server: page, Wisp relay and a reverse proxy that serves both on one origin (Caddy,
+# deploy/Caddyfile). Settings come from .env (see .env.example), never from the image or git.
+services:
+  page:
+    image: ${KAKURAI_IMAGE:-registry.krim.dev/library/kakurai:latest}
+    env_file: .env
+    environment:
+      PORT: "3000"
+      HOST: 0.0.0.0
+    restart: unless-stopped
+
+  relay:
+    image: ${KAKURAI_IMAGE:-registry.krim.dev/library/kakurai:latest}
+    command: ["node", "/app/relay/serve.mjs"]
+    env_file: .env
+    environment:
+      KAKURAI_HOST: 0.0.0.0
+      KAKURAI_PORT: "8077"
+    restart: unless-stopped
+
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    env_file: .env
+    ports:
+      - "${KAKURAI_HTTP_PORT:-8080}:8080"
+      - "${KAKURAI_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      - page
+      - relay
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

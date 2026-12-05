@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Starts Hermes Desktop from the app packaged into the image.
+#
+# --skip-build: the app and its checkout belong to the image under /opt/hermes, which the desktop
+# user cannot write; without the flag Hermes takes a build lock in the checkout and stops.
+#
+# ELECTRON_DISABLE_SANDBOX: the same user-namespace probe as vdi-electron-launch. Hermes passes
+# --no-sandbox to Electron only through this variable; where the namespace is permitted it uses
+# Chromium's namespace sandbox itself.
+#
+# The password store and the X11 platform are the ones vdi-electron-launch and the opencode entry
+# give the other Electron applications, handed over through the variables Hermes reads for them.
+set -euo pipefail
+
+if ! unshare --user true 2>/dev/null; then
+  export ELECTRON_DISABLE_SANDBOX=1
+fi
+export HERMES_DESKTOP_PASSWORD_STORE=basic
+export ELECTRON_OZONE_PLATFORM_HINT=x11
+
+exec /usr/local/bin/hermes desktop --skip-build "$@"

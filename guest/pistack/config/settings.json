@@ -1,0 +1,40 @@
+{
+  "packages": [
+    "npm:pi-mcp-adapter",
+    "npm:@sherif-fanous/pi-rtk",
+    "npm:@fgladisch/pi-caveman",
+    "npm:pi-tool-repair",
+    "npm:@monotykamary/pi-retry",
+    "npm:pi-evaluate",
+    "npm:pi-skillful",
+    "npm:pi-secrets",
+    "npm:@smallbatchcode/pi-slash-command-guard",
+    "npm:@firstpick/pi-skill-vulnerability-scanner",
+    "npm:@testzugang/pi-audit-agents-md",
+    "npm:@mammothb/pi-websearch",
+    "npm:pi-searxng-search",
+    "npm:@khimaros/pi-webui",
+    "npm:pi-permission-system",
+    "https://github.com/obra/superpowers",
+    "npm:pi-subagents",
+    "npm:pi-subagent-model-selection",
+    "npm:@latentminds/pi-quotas",
+    "npm:@narumitw/pi-plan-mode",
+    "npm:pi-until-done",
+    "npm:pi-continue",
+    "npm:pi-chrome",
+    "npm:@dietrichgebert/ponytail"
+  ],
+  "theme": "dark",
+  "defaultProvider": "zad",
+  "defaultModel": "kubeai/qwen38-flash-next-guarded",
+  "defaultThinkingLevel": "high",
+  "subagents": {
+    "defaultModel": "zad/kubeai/qwen38-flash-next-guarded",
+    "agentOverrides": {
+      "scout": {
+        "model": "zad/kubeai/qwen38-flash-next-guarded"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# One origin for the page and the Wisp relay. KAKURAI_SITE: ":8080" (plain HTTP) or a host name,
+# for which Caddy obtains a certificate (HTTPS on 8443 inside the container).
+{
+	http_port 8080
+	https_port 8443
+}
+
+{$KAKURAI_SITE::8080} {
+	reverse_proxy /wisp/ relay:8077
+	reverse_proxy page:3000 {
+		flush_interval -1
+	}
+}

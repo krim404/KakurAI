@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Thunar's custom actions (right-click menu). download is the page's host command
+     (desktop/web/src/kakurai/download.ts): the page asks, then saves each file, a folder as .zip. -->
+<actions>
+<action>
+	<icon>document-save</icon>
+	<name>Auf diesen Computer herunterladen</name>
+	<submenu></submenu>
+	<unique-id>kakurai-download</unique-id>
+	<command>/run/kw/bin/download %F</command>
+	<description>Speichert die Auswahl über den Browser auf diesem Computer, Ordner als .zip</description>
+	<range></range>
+	<patterns>*</patterns>
+	<directories/>
+	<audio-files/>
+	<image-files/>
+	<other-files/>
+	<text-files/>
+	<video-files/>
+</action>
+</actions>

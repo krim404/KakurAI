@@ -1,0 +1,17 @@
+# The ansible role shell_zsh's ~/.zshrc (ansible-clients/roles/shell_zsh/templates/zshrc.j2) with
+# its two managed blocks: the oh-my-zsh update settings (off: oh-my-zsh is the image's, and its check
+# would reach GitHub through the firewall at a shell's start) and the ~/.zshrc.d fragment import.
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="powerlevel10k/powerlevel10k"
+plugins=(git)
+
+zstyle ':omz:update' mode disabled
+source "$ZSH/oh-my-zsh.sh"
+
+[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+
+# (N) is zsh nullglob: an empty directory is not an error.
+for _zshrc_fragment in "$HOME"/.zshrc.d/*.zsh(N); do
+  source "$_zshrc_fragment"
+done
+unset _zshrc_fragment

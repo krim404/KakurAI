@@ -1,0 +1,70 @@
+# Two products of the Dockerfile:
+#   - the guest image (target `erofs`, job guest-image): kakurai.erofs as a public job artifact,
+#     stored uncompressed in the archive, which the server reads with Range requests
+#     (desktop/web/server/artifact.ts). GitLab keeps only the newest: the artifact expires, and the
+#     instance keeps the latest successful pipeline's artifacts of a ref.
+#   - the server image (final stage `server`, the shared template's jobs): page and Wisp relay,
+#     configured by environment variables at run time.
+# KAKURAI_IMAGE_ID marks a new guest build, from the last commit that changed the guest.
+include:
+  - project: library/ci-templates
+    ref: main
+    file: /docker-image.yml
+
+stages:
+  - lint
+  - test
+  - build
+  - push
+  - guest
+  - scan
+  - sign
+
+variables:
+  BUILD_CACHE_REF: $HARBOR_HOST/components/$CI_PROJECT_NAME:buildcache
+  GUEST_CACHE_REF: $HARBOR_HOST/components/$CI_PROJECT_NAME:guest-buildcache
+
+guest-image:
+  stage: guest
+  image: $DOCKER_IMAGE
+  variables:
+    # The image must be stored, not deflated, in the archive (Range requests map into it).
+    FF_USE_FASTZIP: "true"
+    ARTIFACT_COMPRESSION_LEVEL: fastest
+  before_script:
+    - command -v git >/dev/null || apk add --no-cache git
+  script:
+    - docker login -u "$HARBOR_USERNAME" -p "$HARBOR_PASSWORD" "$HARBOR_HOST"
+    - GUEST_ID="$(git log -1 --format=%cd-%h --date=format:%Y%m%d -- Dockerfile guest/ 2>/dev/null || true)"
+    - |
+      docker buildx build --platform linux/arm64 --target erofs --progress plain \
+        --build-arg "KAKURAI_IMAGE_ID=kakurai-${GUEST_ID:-$CI_COMMIT_SHORT_SHA}" \
+        --cache-from "type=registry,ref=$GUEST_CACHE_REF" \
+        --cache-to "type=registry,ref=$GUEST_CACHE_REF,mode=max,image-manifest=true,oci-mediatypes=true,ignore-error=true" \
+        --output type=local,dest=out .
+    - mv out/kakurai.erofs kakurai.erofs
+    - ls -l kakurai.erofs
+    # A merge request only proves that the guest builds; the default branch publishes it.
+    - if [ "$CI_COMMIT_BRANCH" != "$CI_DEFAULT_BRANCH" ]; then rm kakurai.erofs; fi
+  artifacts:
+    paths:
+      - kakurai.erofs
+    expire_in: 1 hour
+    public: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes:
+        - Dockerfile
+        - guest/**/*
+
+page-checks:
+  stage: test
+  image: node:26-slim
+  script:
+    - cd page && npm ci --no-fund --no-audit
+    - for f in serve.mjs oidc-token.mjs guest-web.js guest-websocket.js preview/*.js; do node --check "$f"; done
+    - node --test test/*.test.mjs
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

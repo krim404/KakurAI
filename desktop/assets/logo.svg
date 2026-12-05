@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="KakurAI">
+  <title>KakurAI</title>
+  <!-- Two walls around an agent prompt: the browser sandbox and the WebAssembly machine inside it. -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="1" stop-color="#1fc8a8"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="15" fill="#0b1020"/>
+  <rect x="8" y="8" width="48" height="48" rx="11" fill="none" stroke="url(#wall)" stroke-width="3.5"/>
+  <rect x="15" y="15" width="34" height="34" rx="6.5" fill="#121a33" stroke="url(#wall)" stroke-width="1.75" stroke-opacity=".75"/>
+  <path d="M22 25.5l7 6.5-7 6.5" fill="none" stroke="#eef1ff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 39h9" stroke="#1fc8a8" stroke-width="3.5" stroke-linecap="round"/>
+</svg>
