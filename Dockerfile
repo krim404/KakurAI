@@ -352,7 +352,8 @@ FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS relay
 WORKDIR /relay
 COPY page/package.json page/package-lock.json ./
 RUN npm ci --omit=dev --no-fund --no-audit \
-    && rm -rf node_modules/unkernel node_modules/@xterm
+    && rm -rf node_modules/unkernel node_modules/@xterm \
+    && find node_modules -type l ! -exec test -e {} \; -delete
 
 # The server, configured by its environment (README.md): the page on PORT (Nitro, default 3000) as
 # the default command (KAKURAI_OIDC_*, KAKURAI_GUEST_ARTIFACT), the relay with

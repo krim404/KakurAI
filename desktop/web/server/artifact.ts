@@ -11,7 +11,8 @@
 // With a cache directory (KAKURAI_GUEST_CACHE), the image is downloaded there in the background,
 // once per artifact and in one request (GitLab rate-limits anonymous API requests, and each range
 // is one), served from the part already written while it downloads and from that file once it is
-// complete (the same ETag, so a running guest reads on); older copies are deleted, and without the
+// complete (the same ETag, so a running guest reads on); the artifact is checked for a newer image
+// every LAYOUT_TTL_MS, the copy before the newest stays, older ones are deleted, and without the
 // network the last complete copy is served.
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
@@ -20,6 +21,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
+/** How long a read layout holds before the artifact is checked for a newer one. */
+const LAYOUT_TTL_MS = 5 * 60 * 1000;
 /** The zip's end: the end of central directory record and the zip64 records before it. */
 const TAIL_BYTES = 128 * 1024;
 const LOCAL_HEADER_BYTES = 30;
@@ -166,10 +169,12 @@ function imageCache(url: string, name: string, dir: string, log: (m: string) => 
 		if ((await stat(`${file}.part`)).size !== e.size) throw new Error("incomplete download");
 		await rename(`${file}.part`, file);
 		await writeFile(index, JSON.stringify({ etag: e.etag, size: e.size, file }));
+		// The copy before stays for the guests still reading it; older ones go.
+		const previous = copy?.file;
 		copy = { etag: e.etag, size: e.size, file };
 		for (const f of await readdir(dir)) {
 			const p = path.join(dir, f);
-			if (f.startsWith(`${name}.`) && p !== file && p !== index) await rm(p, { force: true });
+			if (f.startsWith(`${name}.`) && p !== file && p !== index && p !== previous) await rm(p, { force: true });
 		}
 		log(`guest image: ${file} complete`);
 	}
@@ -204,9 +209,14 @@ function imageCache(url: string, name: string, dir: string, log: (m: string) => 
  */
 export function artifactImage(url: string, name: string, cacheDir = "", log: (m: string) => void = console.log) {
 	let entry: Promise<ArtifactEntry> | null = null;
+	let readAt = 0;
 	const layout = (fresh = false) => {
-		if (fresh || !entry) {
-			entry = locateEntry(url, name);
+		if (fresh || !entry || Date.now() - readAt > LAYOUT_TTL_MS) {
+			const next = locateEntry(url, name);
+			readAt = Date.now();
+			// A failed check keeps the layout read before, if there is one.
+			const before = entry;
+			entry = before ? next.catch(() => before) : next;
 			entry.catch(() => { entry = null; });
 		}
 		return entry;

@@ -104,6 +104,21 @@ function frontServer(pagePort, relayPort) {
   return server;
 }
 
+const GUEST_POLL_MS = 5000;
+
+/** Starts the guest image's download at once (the page server's /healthz/guest) and reports when it is complete. */
+async function watchGuestImage(pagePort) {
+  let said = false;
+  for (;;) {
+    try {
+      const r = await fetch(`http://${LOOPBACK}:${pagePort}/healthz/guest`);
+      if (r.ok) { console.log("KakurAI: the guest image is on this computer."); return; }
+      if (!said) { console.log("KakurAI: downloading the guest image (about 4 GB, once per version); the system starts meanwhile."); said = true; }
+    } catch { /* the page server starts */ }
+    await new Promise((r) => setTimeout(r, GUEST_POLL_MS));
+  }
+}
+
 async function main() {
   const dirs = userDirs();
   const profileConfig = path.join(dirs.config, CONFIG_NAME);
@@ -132,6 +147,7 @@ async function main() {
   await import(pathToFileURL(path.join(APP_DIR, "web", "server", "index.mjs")).href);
   await listening(pagePort);
 
+  watchGuestImage(pagePort);
   frontServer(pagePort, relayPort).listen(frontPort, LOOPBACK, () => {
     console.log(`KakurAI: ${origin} (settings: ${profileConfig}; image cache: ${process.env.KAKURAI_GUEST_CACHE})`);
     console.log("Close this window to stop KakurAI.");

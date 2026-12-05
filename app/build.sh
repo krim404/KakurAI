@@ -61,7 +61,8 @@ payload() {
   cp -R "$ROOT/desktop/web/.output" "$PAYLOAD/web"
   cp "$ROOT/page/serve.mjs" "$ROOT/page/oidc-token.mjs" "$ROOT/page/package.json" "$ROOT/page/package-lock.json" "$PAYLOAD/relay/"
   cp -R "$ROOT/page/preview" "$PAYLOAD/relay/preview"
-  (cd "$PAYLOAD/relay" && npm ci --omit=dev --no-fund --no-audit && rm -rf node_modules/unkernel node_modules/@xterm package-lock.json)
+  (cd "$PAYLOAD/relay" && npm ci --omit=dev --no-fund --no-audit && rm -rf node_modules/unkernel node_modules/@xterm package-lock.json \
+    && find node_modules -type l ! -exec test -e {} \; -delete)
   cp "$ROOT/app/launcher.mjs" "$ROOT/app/kakurai.default.env" "$PAYLOAD/"
 }
 
