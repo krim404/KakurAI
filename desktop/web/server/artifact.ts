@@ -204,8 +204,9 @@ function imageCache(url: string, name: string, dir: string, log: (m: string) => 
 
 /**
  * The file `name` of the artifact at `url`, one per image: `reply` answers a request for it, and
- * `ready` resolves whether it can be served without the artifact (with `cacheDir`: the local copy of
- * the newest artifact is complete, its download started otherwise; without: the artifact is there).
+ * `ready` resolves whether it can be served without the artifact (with `cacheDir`: a complete local
+ * copy exists, the newest artifact's download started otherwise; without: the artifact is there),
+ * with the newest image's download progress.
  */
 export function artifactImage(url: string, name: string, cacheDir = "", log: (m: string) => void = console.log) {
 	let entry: Promise<ArtifactEntry> | null = null;
@@ -251,13 +252,18 @@ export function artifactImage(url: string, name: string, cacheDir = "", log: (m:
 	const fromFile = (c: CachedCopy) => async (start: number, end: number) =>
 		Readable.toWeb(createReadStream(c.file, { start, end })) as ReadableStream;
 
-	async function ready(): Promise<boolean> {
+	/** Whether the image can be served without the artifact, and the newest one's download progress. */
+	async function ready(): Promise<{ ready: boolean; written: number; size: number }> {
 		try {
 			const e = await layout();
-			return cache ? !!(await cache.forEntry(e)) : true;
+			if (!cache) return { ready: true, written: e.size, size: e.size };
+			const local = await cache.forEntry(e);
+			const part = cache.partial(e);
+			return { ready: !!local || !!(await cache.last()), written: local ? e.size : part?.written ?? 0, size: e.size };
 		} catch (err) {
 			log(`guest image: ${(err as Error).message}`);
-			return !!(await cache?.last());
+			const last = await cache?.last();
+			return { ready: !!last, written: last?.size ?? 0, size: last?.size ?? 0 };
 		}
 	}
 
@@ -272,6 +278,9 @@ export function artifactImage(url: string, name: string, cacheDir = "", log: (m:
 		}
 		const local = await cache?.forEntry(e);
 		if (local) return answer(method, header, local.size, local.etag, fromFile(local));
+		// A newer image is downloading: the last complete one is served until it is there.
+		const last = await cache?.last();
+		if (last) return answer(method, header, last.size, last.etag, fromFile(last));
 		const partial = cache?.partial(e);
 		const want = partial && requestedRange(header("range"), e.size);
 		if (partial && want && want !== "invalid" && want.end < partial.written) {

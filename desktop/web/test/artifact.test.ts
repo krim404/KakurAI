@@ -140,7 +140,7 @@ test("downloads into the cache, serves the copy, and serves it without the netwo
 	assert.deepEqual(new Uint8Array(await r.arrayBuffer()), image(200_000, 4).subarray(0, 10));
 	for (let i = 0; i < 100 && !(await readdir(dir)).includes(`${NAME}.json`); i++) await new Promise((t) => setTimeout(t, 20));
 	assert.ok((await readdir(dir)).includes(`${NAME}.json`), "the copy is complete");
-	assert.equal(await ready(), true);
+	assert.equal((await ready()).ready, true);
 
 	const offline = artifactImage("http://127.0.0.1:9/download", NAME, dir, quiet).reply;
 	r = await offline("GET", headers({ range: "bytes=1000-1009" }));
