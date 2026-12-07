@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Pooya Parsa <pooya@pi0.io>
 // The browser device kinds (core/devices.ts): the persistent "data" disk
 // in IndexedDB or OPFS and "http" disks whose overlay is saved in IndexedDB
-// (`persist`; a readOnly one has no overlay). Used by the web platform on
+// (`persist`; a readOnly one has no overlay) and whose fetched chunks are
+// kept in OPFS when the image is not on this machine (in the worker only). Used by the web platform on
 // the page's thread and by the kernel worker (web-worker-entry.ts);
 // IndexedDB exists in both, an OPFS data disk only in the worker.
 //
@@ -15,15 +16,26 @@
 // passes mode "snapshot" when another tab holds it (IndexedDB only; with
 // OPFS it attaches no data disk then).
 
-import { BaseDisk, CowDisk, HttpBase } from "../core/block.ts";
+import { BaseDisk, CowDisk, HttpBase, type HttpBaseOptions } from "../core/block.ts";
 import { bundledBoot } from "../core/kernel.ts";
 import { coreDevices, extendDevices, type DataDiskSpec, type DeviceContext, type DeviceRegistry, type HttpDiskSpec } from "../core/devices.ts";
 import { IdbStore, openDataDisk } from "./disk.ts";
+import { opfsChunkStore } from "./opfs.ts";
+
+/** The most bytes of an image read over HTTP kept in OPFS (opfsChunkStore()). */
+const IMAGE_STORE_MAX_BYTES = 3 * 1024 ** 3;
+const LOOPBACK_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$|\.localhost$/;
+
+/** The chunk store for an image at `url`: none for one on this machine (loopback), which reads as fast as the store. */
+function imageStore(url: string, log: (msg: string) => void): HttpBaseOptions["store"] {
+	const host = new URL(url, globalThis.location?.href).hostname;
+	return LOOPBACK_HOST.test(host) ? undefined : (image) => opfsChunkStore(image, { maxBytes: IMAGE_STORE_MAX_BYTES, log });
+}
 
 export const webDevices: DeviceRegistry = extendDevices(coreDevices, {
 	disks: {
 		async http(spec: HttpDiskSpec, ctx: DeviceContext) {
-			const opts = { chunkSize: spec.chunkSize, prefetch: spec.prefetch, log: ctx.log };
+			const opts = { chunkSize: spec.chunkSize, prefetch: spec.prefetch, log: ctx.log, store: imageStore(spec.url, ctx.log) };
 			if (spec.readOnly) return new BaseDisk(await HttpBase.open(spec.url, { ...opts, strict: true }));
 			const base = await HttpBase.open(spec.url, opts);
 			const store = spec.persist && typeof indexedDB !== "undefined" ? new IdbStore(spec.persist, { log: ctx.log }) : null;

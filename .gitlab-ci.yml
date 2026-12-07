@@ -82,7 +82,7 @@ desktop-checks:
     - npm install -g --no-fund --no-audit "$(node -p "require('./package.json').packageManager")"
     - pnpm install --frozen-lockfile
     - pnpm typecheck:web
-    - node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts
+    - node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts web/test/image-store.test.ts
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH

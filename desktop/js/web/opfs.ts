@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Pooya Parsa <pooya@pi0.io>
 // The origin private file system (navigator.storage.getDirectory()) for
 // OpfsDisk (core/opfs-disk.ts): one directory per disk, kwdisk/<name> (the
-// data disk's is kwdisk/kwdata-v1). An OpfsDisk needs
+// data disk's is kwdisk/kwdata-v1); and kwimage/, the chunk store of the one
+// image read over HTTP that is kept (opfsChunkStore(), core/chunk-store.ts). An OpfsDisk needs
 // FileSystemSyncAccessHandle, which browsers give only to dedicated
 // workers; reading a header (getFile()) and removing a disk work anywhere
 // OPFS does.
 
+import type { ChunkStore } from "../core/block.ts";
+import { FileChunkStore } from "../core/chunk-store.ts";
 import { DiskInUseError, decodeHeader, type OpfsDiskDir, type OpfsHeader, type OpfsSyncFile } from "../core/opfs-disk.ts";
 
 /** OPFS cannot be used here: no navigator.storage.getDirectory(), not a secure context, the browser refused it, or (for an OpfsDisk) not a dedicated worker. */
@@ -167,4 +170,36 @@ export async function removeOpfsDisk(id: string): Promise<boolean> {
 		if (!isNotFound(e)) throw e;
 	}
 	return true;
+}
+
+/** The directory of the image chunk store (opfsChunkStore()). */
+const IMAGE_ROOT = "kwimage";
+
+/** A file name part for `text`: the first 16 bytes of its SHA-256, in hex. */
+async function keyOf(text: string): Promise<string> {
+	const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+	return [...hash.subarray(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The chunk store of an image read over HTTP (HttpBaseOptions.store): kwimage/<key>.data and
+ * <key>.index, the key from the image's identity and chunk size. Another image's files there are
+ * removed: one image is kept. null outside a dedicated worker and while another tab has this
+ * image's files open.
+ */
+export async function opfsChunkStore(image: { identity: string; size: number; chunkSize: number }, { maxBytes, log }: { maxBytes: number; log?: (msg: string) => void }): Promise<ChunkStore | null> {
+	if (opfsDiskBlocker()) return null;
+	const key = await keyOf(`${image.identity} ${image.chunkSize}`);
+	const dir = opfsDir(await (await root()).getDirectoryHandle(IMAGE_ROOT, { create: true }));
+	for (const name of await dir.list()) if (!name.startsWith(`${key}.`)) await dir.remove(name).catch(() => {});
+	let data: OpfsSyncFile | undefined;
+	try {
+		data = await dir.open(`${key}.data`, true);
+		const index = await dir.open(`${key}.index`, true);
+		return new FileChunkStore(data, index, { chunkSize: image.chunkSize, size: image.size, maxBytes, log });
+	} catch (e) {
+		data?.close();
+		if (e instanceof DiskInUseError) return null;
+		throw e;
+	}
 }

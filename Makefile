@@ -47,5 +47,5 @@ install-image:
 	mv $(NEXT)/kakurai.erofs $(IMAGE)
 
 check: deps
-	cd desktop && $(PNPM) typecheck:web && node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts
+	cd desktop && $(PNPM) typecheck:web && node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts web/test/image-store.test.ts
 	cd page && for f in serve.mjs oidc-token.mjs guest-web.js guest-websocket.js preview/*.js; do node --check "$$f"; done && node --test test/*.test.mjs

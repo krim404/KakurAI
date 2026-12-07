@@ -25,9 +25,10 @@
 //     lazily: memory holds only the blocks written since the last committed
 //     flush, plus the set of block numbers that have a record in the store.
 //   * HttpBase: read-only base fetched lazily with HTTP Range requests, in
-//     chunks, with an in-memory chunk cache; the start of the image can be
-//     fetched ahead in one streaming request (a distro image's header says
-//     how much, see distro.ts).
+//     chunks, with an in-memory chunk cache and optionally a ChunkStore that
+//     keeps them across page loads (chunk-store.ts); the start of the image
+//     can be fetched ahead in one streaming request (a distro image's header
+//     says how much, see distro.ts).
 //   * ZeroBase / SparseBase: an all-zero base (the data disk), or one made
 //     of a few non-zero blocks (a kwsparse image, see kwsparse.ts).
 //   * BaseDisk: a base read directly, read-only (a distro image over HTTP;
@@ -1067,6 +1068,26 @@ export interface HttpBaseOptions {
 	background?: number | false;
 	/** Host diagnostics (a failed prefetch); default console.warn. */
 	log?: (msg: string) => void;
+	/**
+	 * Chunks kept across page loads (ChunkStore), opened once open() knows
+	 * the image (its identity: URL, size and validator); only for an image
+	 * with a validator. null, or a store that fails: the network only.
+	 */
+	store?: (image: { identity: string; size: number; chunkSize: number }) => Promise<ChunkStore | null>;
+}
+
+/**
+ * Chunks of one image kept across page loads (HttpBaseOptions.store): a
+ * chunk it has is read from it instead of the network, and every chunk
+ * fetched is given to it. It holds only what this image's HttpBase wrote.
+ */
+export interface ChunkStore {
+	/** Whether it has chunk c. */
+	has(c: number): boolean;
+	/** Chunk c (chunkSize bytes, the last one padded); throws when it cannot read it. */
+	read(c: number): Uint8Array;
+	/** Keep chunk c (chunkSize bytes) if it can; throws when it cannot write. */
+	write(c: number, data: Uint8Array): void;
 }
 
 /** What an HttpBase fetched (HttpBase.stats). */
@@ -1087,6 +1108,8 @@ export interface HttpBaseStats {
 	/** Read-ahead (HttpBaseOptions.readAhead): range requests made ahead of a sequential reader, and the bytes they brought. */
 	aheadRequests: number;
 	aheadBytes: number;
+	/** Chunks read from the store (HttpBaseOptions.store) instead of the network. */
+	storeChunks: number;
 }
 
 export class HttpBase implements DiskBase {
@@ -1103,8 +1126,10 @@ export class HttpBase implements DiskBase {
 	#warm: { c0: number; c1: number; go: () => void } | null = null;
 	stats: HttpBaseStats = {
 		requests: 0, bytes: 0, lazyRequests: 0, prefetch: 0, prefetchBytes: 0, prefetchState: "none",
-		background: 0, backgroundBytes: 0, backgroundState: "none", aheadRequests: 0, aheadBytes: 0,
+		background: 0, backgroundBytes: 0, backgroundState: "none", aheadRequests: 0, aheadBytes: 0, storeChunks: 0,
 	};
+	/** The chunks kept across page loads (HttpBaseOptions.store), until it fails. */
+	store: ChunkStore | null = null;
 	/** strict: the ETag or Last-Modified open() saw ("" if none), which every range must carry. */
 	validator: string | null = null;
 	/** The distro header of the image, if it has one. */
@@ -1117,7 +1142,7 @@ export class HttpBase implements DiskBase {
 	 * prefetch, if any, starts (see HttpBaseOptions.prefetch), and the
 	 * background tier waits for its turn (HttpBaseOptions.background).
 	 */
-	static async open(url: string, { chunkSize = 256 * 1024, maxRequest = 4 * 1024 * 1024, readAhead = 4 * 1024 * 1024, strict = false, prefetch, background, log }: HttpBaseOptions = {}): Promise<HttpBase> {
+	static async open(url: string, { chunkSize = 256 * 1024, maxRequest = 4 * 1024 * 1024, readAhead = 4 * 1024 * 1024, strict = false, prefetch, background, log, store }: HttpBaseOptions = {}): Promise<HttpBase> {
 		// The one request that asks the server (a cached copy is revalidated):
 		// its validator is what every later, cached response is held to.
 		const r = await fetch(url, { headers: { range: `bytes=0-${chunkSize - 1}` }, cache: "no-cache" });
@@ -1151,6 +1176,12 @@ export class HttpBase implements DiskBase {
 			b.chunks.set(0, c0);
 		}
 		b.header = readDistroHeader(head, b.size);
+		if (store && validator) {
+			b.store = await store({ identity: b.identity, size: b.size, chunkSize }).catch((e: unknown) => {
+				b.log(`[host] ${url}: no chunk store (${(e as Error)?.message ?? e})`);
+				return null;
+			});
+		}
 		const n = prefetch === false ? 0 : Math.min(b.size, Math.max(0, prefetch ?? b.header?.prefetch ?? 0));
 		const boot = n > 0 ? b.#prefetch(n, validator) : Promise.resolve();
 		const bg = background === false || (prefetch === false && background === undefined) ? 0
@@ -1174,7 +1205,7 @@ export class HttpBase implements DiskBase {
 			runStart = -1;
 		};
 		for (let c = c0; c <= c1; c++) {
-			if (this.chunks.has(c)) { flushRun(c); continue; }
+			if (this.chunks.has(c) || this.#stored(c)) { flushRun(c); continue; }
 			const p = this.pending.get(c);
 			if (p) { flushRun(c); waits.push(p); continue; }
 			if (runStart < 0) runStart = c;
@@ -1213,6 +1244,25 @@ export class HttpBase implements DiskBase {
 
 	/** The validator open() saw ("" if the server sends none). */
 	#seen = "";
+
+	/** Chunk c from the store into memory, if the store has it and can read it (a store that fails is dropped). */
+	#stored(c: number): boolean {
+		const store = this.store;
+		if (!store?.has(c) || this.pending.has(c)) return false;
+		try {
+			this.chunks.set(c, store.read(c));
+			this.stats.storeChunks++;
+			return true;
+		} catch (e) {
+			this.#dropStore("read", e);
+			return false;
+		}
+	}
+
+	#dropStore(what: string, e: unknown): void {
+		this.store = null;
+		this.log(`[host] ${this.url}: chunk store ${what} failed (${(e as Error)?.message ?? e}); the network only`);
+	}
 
 	/**
 	 * Fetch a part of the image, from the browser's HTTP cache if it has it,
@@ -1264,7 +1314,7 @@ export class HttpBase implements DiskBase {
 		} else return;
 		const n = Math.ceil(this.size / this.chunkSize);
 		let to = from;
-		while (to < n && to - from < win && !this.chunks.has(to) && !this.pending.has(to)) to++;
+		while (to < n && to - from < win && !this.chunks.has(to) && !this.pending.has(to) && !this.store?.has(to)) to++;
 		if (to === from) return;
 		this.#aheadEnd = to;
 		this.#aheadWin = win;
@@ -1342,7 +1392,7 @@ export class HttpBase implements DiskBase {
 		});
 	}
 
-	/** Keep chunk c (the last one padded, so block reads are uniform). */
+	/** Keep chunk c (the last one padded, so block reads are uniform), and give it to the store. */
 	#put(c: number, data: Uint8Array): void {
 		if (data.length < this.chunkSize) {
 			const full = new Uint8Array(this.chunkSize);
@@ -1350,6 +1400,13 @@ export class HttpBase implements DiskBase {
 			data = full;
 		}
 		this.chunks.set(c, data);
+		if (this.store && !this.store.has(c)) {
+			try {
+				this.store.write(c, data);
+			} catch (e) {
+				this.#dropStore("write", e);
+			}
+		}
 	}
 
 	/**
@@ -1412,13 +1469,13 @@ export class HttpBase implements DiskBase {
 		const cs = this.chunkSize, whole = start === 0 && end >= this.size;
 		let c0 = Math.floor(start / cs), c1 = Math.ceil(Math.min(end, this.size) / cs);
 		if (!whole) {
-			while (c0 < c1 && (this.chunks.has(c0) || this.pending.has(c0))) c0++;
-			while (c1 > c0 && (this.chunks.has(c1 - 1) || this.pending.has(c1 - 1))) c1--;
+			while (c0 < c1 && (this.chunks.has(c0) || this.pending.has(c0) || this.#stored(c0))) c0++;
+			while (c1 > c0 && (this.chunks.has(c1 - 1) || this.pending.has(c1 - 1) || this.#stored(c1 - 1))) c1--;
 		}
 		if (c0 >= c1) return;
 		const settle = new Map<number, () => void>();
 		for (let c = c0; c < c1; c++) {
-			if (this.chunks.has(c) || this.pending.has(c)) continue;
+			if (this.chunks.has(c) || this.pending.has(c) || this.#stored(c)) continue;
 			const p = new Promise<void>((resolve) => settle.set(c, resolve));
 			this.pending.set(c, p);
 		}

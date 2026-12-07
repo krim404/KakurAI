@@ -27,7 +27,7 @@ jobs:
           cache-dependency-path: desktop/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck:web
-      - run: node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts
+      - run: node --test web/test/artifact.test.ts web/test/http.test.ts web/test/hermes.test.ts web/test/image-store.test.ts
 
   page:
     name: Relay server checks
