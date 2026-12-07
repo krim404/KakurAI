@@ -689,12 +689,21 @@ async function start(vm: KernelHandle, d: TerminalApp, dir: string): Promise<voi
 	await openPorts(vm, d);
 }
 
+/** The path (with query and fragment) of the last URL or absolute path `cmd` prints in the guest. */
+async function guestPath(vm: KernelHandle, cmd: string): Promise<string> {
+	const r = await vm.exec("/bin/sh", ["-lc", cmd]);
+	const found = r.stdout.match(/(?:https?:\/\/[^\s"']+|(?<![\w/])\/[^\s"']*)/g)?.at(-1);
+	if (r.exitCode !== 0 || !found) throw new Error(`${cmd}: no path in its output (exit ${r.exitCode}) ${r.stderr.slice(-200)}`);
+	const url = new URL(found, "http://localhost");
+	return url.pathname + url.search + url.hash;
+}
+
 /** Opens the first of the app's ports in a guest web window once it answers (the app may take a while). */
 async function openPorts(vm: KernelHandle, d: TerminalApp): Promise<void> {
 	const ui = KW.ui!;
 	await Promise.all((d.ports ?? []).map(async (port, i) => {
 		await waitPort(vm, port, 600_000);
-		if (i === 0) openGuestWeb(port, d.title);
+		if (i === 0) openGuestWeb(port, d.title, d.portPath ? await guestPath(vm, d.portPath) : undefined);
 		else ui.toast(`${d.title}: port ${port} answers too (${PREFIX} ${keyFor("preview")}, then change the port)`);
 	}));
 }

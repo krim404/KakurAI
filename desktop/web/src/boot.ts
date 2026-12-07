@@ -27,6 +27,7 @@
 // with the Wisp network only.
 import { downloadCommand } from "./kakurai/download.ts";
 import { autoMount } from "./kakurai/folders.ts";
+import { HERMES_PREWARM } from "./apps/gui/hermes.ts";
 import { openGuestWeb } from "./kakurai/guest-web.ts";
 import "@wterm/dom/src/terminal.css";
 import { WTerm } from "@wterm/dom";
@@ -2071,6 +2072,11 @@ export function start(): void {
 		attachSerial(vm, (l) => ui.hostLog(l));
 		// Host folders the browser still allows (kakurai/folders.ts), mounted under /work again.
 		void autoMount().catch((e: Error) => ui.hostLog(`[host] folders: ${e.message}`));
+		// The Hermes gateway, started for a user who has opened Hermes before (apps/gui/hermes.ts).
+		void KW.ready!().then((ready) => (ready as KernelHandle).exec("/bin/sh", ["-lc", HERMES_PREWARM])).then(
+			(r) => { if (r.exitCode !== 0) ui.hostLog(`[host] Hermes gateway prewarm: exit ${r.exitCode} ${String(r.stderr).trim()}`); },
+			(e: Error) => ui.hostLog(`[host] Hermes gateway prewarm: ${e.message}`),
+		);
 		// Bluetooth (bluetooth.ts): the chosen adapter as the guest's hci0, and Add device in Settings.
 		attachBluetooth(vm, (l) => ui.hostLog(l));
 		// USB devices (usb.ts): the WebUSB devices allowed before, and Connect in Settings.

@@ -1,19 +1,28 @@
 // A graphical app preinstalled in the KakurAI image, as a window on the page's Wayland desktop
 // (wayland.ts).
 import type { TerminalApp } from "../types.ts";
+import { HERMES_CONFIG, HERMES_GATEWAY, HERMES_WEBAPP_ON, WEBAPP_PORT } from "./hermes.ts";
 
 /**
- * As the template's hermes-desktop: Hermes' config stage once (the app offers a fresh install
- * without ~/.hermes/config.yaml), its own launcher entry left alone, --skip-build (the packaged
- * app and its checkout are the image's, under the read-only /opt/hermes), Electron without its
- * namespace sandbox, the basic password store, and Wayland. Its backend (`hermes serve`) takes
- * minutes to come up in the guest: the app waits BACKEND_START_MS for it.
+ * Electron's own switches (desktop.electron_flags): Wayland at once, without its X11 relaunch; no
+ * component updater; no animations.
  */
-const BACKEND_START_MS = 600_000;
+const ELECTRON_FLAGS = '["--ozone-platform=wayland", "--disable-component-update", "--force-prefers-reduced-motion"]';
+
+/**
+ * As the template's hermes-desktop: Hermes' config (hermes.ts) and its desktop settings once (its
+ * own launcher entry left alone, ELECTRON_FLAGS), --skip-build (the packaged app and its checkout
+ * are the image's, under the read-only /opt/hermes), Electron without its namespace sandbox and
+ * with the basic password store. The app is a remote client of the gateway's Webapp listener
+ * (hermes.ts), started first: run locally it starts `hermes gateway ensure` for its requests,
+ * with a 60 s limit the gateway does not meet in the guest.
+ */
 const HERMES_DESKTOP = [
-	'[ -f "$HOME/.hermes/config.yaml" ] || HERMES_HOME="$HOME/.hermes" bash /opt/hermes/hermes-agent/scripts/install.sh --dir /opt/hermes/hermes-agent --non-interactive --stage config',
-	"hermes config set desktop.manage_launcher_entry false",
-	`HERMES_DESKTOP_PORT_ANNOUNCE_TIMEOUT_MS=${BACKEND_START_MS} ELECTRON_DISABLE_SANDBOX=1 HERMES_DESKTOP_PASSWORD_STORE=basic ELECTRON_OZONE_PLATFORM_HINT=wayland exec dbus-run-session -- hermes desktop --skip-build`,
+	HERMES_CONFIG,
+	`{ grep -q '^  electron_flags:' "$HOME/.hermes/config.yaml" || { hermes config set desktop.manage_launcher_entry false && hermes config set desktop.electron_flags '${ELECTRON_FLAGS}'; }; }`,
+	HERMES_WEBAPP_ON,
+	HERMES_GATEWAY,
+	`HERMES_DESKTOP_REMOTE_URL=http://127.0.0.1:${WEBAPP_PORT} HERMES_DESKTOP_REMOTE_TOKEN="$(cat "$HOME/.hermes/webapp/session-token")" ELECTRON_DISABLE_SANDBOX=1 HERMES_DESKTOP_PASSWORD_STORE=basic exec dbus-run-session -- hermes desktop --skip-build`,
 ].join(" && ");
 
 export default {

@@ -1,6 +1,6 @@
 // Bridge frame on a guest port's preview origin: takes the request port from the embedding page,
 // registers the service worker for the whole origin, relays the worker's requests and the
-// WebSocket shim's sockets to the page and then shows the guest's root in a child frame.
+// WebSocket shim's sockets to the page and then shows the guest's root (or ?path=) in a child frame.
 const container = navigator.serviceWorker;
 let bridge = null;
 
@@ -12,7 +12,9 @@ async function start() {
   await container.register("sw.js", { scope: "/" });
   await container.ready;
   const app = document.createElement("iframe");
-  app.src = "/";
+  // Only a path on this origin ("//host" and "/\\host" would leave it).
+  const target = new URL(new URLSearchParams(location.search).get("path") ?? "/", location.origin);
+  app.src = target.origin === location.origin ? target.pathname + target.search + target.hash : "/";
   app.addEventListener("load", () => {
     const doc = app.contentDocument;
     parent.postMessage({

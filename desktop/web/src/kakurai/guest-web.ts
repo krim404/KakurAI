@@ -20,14 +20,30 @@ interface BridgeRequest { type: "request"; method: string; path: string; headers
 
 const originOf = (port: number) => new URL(PREVIEW_ORIGIN.replace("{port}", String(port))).origin;
 
+/**
+ * The guest's headers with its framing rule (CSP frame-ancestors, X-Frame-Options) narrowed to
+ * its own origin and this page, the two ancestors of a page in a guest web window.
+ */
+function framedHere(guest: Headers): [string, string][] {
+	const headers = new Headers(guest);
+	const ancestors = `frame-ancestors 'self' ${location.origin}`;
+	const csp = headers.get("content-security-policy");
+	const denied = headers.has("x-frame-options");
+	headers.delete("x-frame-options");
+	if (csp && /frame-ancestors/i.test(csp)) headers.set("content-security-policy", csp.replace(/frame-ancestors[^;,]*/gi, ancestors));
+	else if (denied) headers.append("content-security-policy", ancestors);
+	return [...headers];
+}
+
 async function answer(vm: KernelHandle, port: number, request: BridgeRequest, reply: MessagePort): Promise<void> {
 	try {
 		const headers = new Headers(request.headers);
 		headers.set("accept-encoding", "identity");
-		if (headers.has("origin")) headers.set("origin", `http://localhost:${port}`);
+		// A browser sends Origin with every request but GET and HEAD; a service worker does not see it.
+		if (headers.has("origin") || (request.method !== "GET" && request.method !== "HEAD")) headers.set("origin", `http://localhost:${port}`);
 		const response = await vm.fetch(`http://localhost:${port}${request.path}`, { method: request.method, headers, body: request.body });
 		const body = NULL_BODY_STATUS.has(response.status) ? null : response.body;
-		reply.postMessage({ status: response.status, statusText: response.statusText, headers: [...response.headers], body }, body ? [body] : []);
+		reply.postMessage({ status: response.status, statusText: response.statusText, headers: framedHere(response.headers), body }, body ? [body] : []);
 	} catch (e) {
 		reply.postMessage({
 			status: 502, statusText: "Bad Gateway",
@@ -37,7 +53,7 @@ async function answer(vm: KernelHandle, port: number, request: BridgeRequest, re
 	}
 }
 
-function GuestWeb({ port }: { port: number }) {
+function GuestWeb({ port, path }: { port: number; path: string }) {
 	const frame = useRef<HTMLIFrameElement>(null);
 	useEffect(() => {
 		const el = frame.current;
@@ -57,16 +73,16 @@ function GuestWeb({ port }: { port: number }) {
 	}, [port]);
 	return createElement("iframe", {
 		ref: frame,
-		src: `${originOf(port)}${BRIDGE_PATH}`,
+		src: `${originOf(port)}${BRIDGE_PATH}?path=${encodeURIComponent(path)}`,
 		title: `Guest port ${port}`,
 		sandbox: "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads",
 		className: "size-full border-0 bg-white",
 	});
 }
 
-/** Opens guest port `port` in a window titled `title`, or focuses the one open on it. */
-export function openGuestWeb(port: number, title = `Port ${port}`): void {
+/** Opens guest port `port` at `path` in a window titled `title`, or focuses the one open on it. */
+export function openGuestWeb(port: number, title = `Port ${port}`, path = "/"): void {
 	const id = `guest-${port}`;
 	if (wm.get(id)) { wm.focus(id); return; }
-	wm.open({ id, meta: { id, title }, minW: 480, minH: 320, w: 1200, h: 800, content: createElement(GuestWeb, { port }) });
+	wm.open({ id, meta: { id, title }, minW: 480, minH: 320, w: 1200, h: 800, content: createElement(GuestWeb, { port, path }) });
 }

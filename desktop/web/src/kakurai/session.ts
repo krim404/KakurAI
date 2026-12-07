@@ -20,9 +20,11 @@ const HERMES_MODEL = "kubeai/qwen38-flash-next-guarded";
 const HERMES_KEY_NAME = "ZAD_GIESSEN_API_KEY";
 const HERMES = [
 	'[ -f "$HOME/.hermes/config.yaml" ] || HERMES_HOME="$HOME/.hermes" bash /opt/hermes/hermes-agent/scripts/install.sh --dir /opt/hermes/hermes-agent --non-interactive --stage config >/dev/null',
-	"hermes config set model.provider custom >/dev/null",
-	`hermes config set model.base_url "$ZAD_LLM_BASE_URL/v1" >/dev/null`,
-	`hermes config set model.default ${HERMES_MODEL} >/dev/null`,
+	// The image presets the model (Dockerfile): Python runs only for a config without it.
+	`{ { grep -qF "$ZAD_LLM_BASE_URL/v1" "$HOME/.hermes/config.yaml" && grep -qF "${HERMES_MODEL}" "$HOME/.hermes/config.yaml"; } || {`
+		+ " hermes config set model.provider custom >/dev/null"
+		+ ` && hermes config set model.base_url "$ZAD_LLM_BASE_URL/v1" >/dev/null`
+		+ ` && hermes config set model.default ${HERMES_MODEL} >/dev/null; }; }`,
 	`f="$HOME/.hermes/.env"; touch "$f"; chmod 600 "$f"; { grep -v '^${HERMES_KEY_NAME}=' "$f"; echo "${HERMES_KEY_NAME}=$ZAD_LLM_API_KEY"; } > "$f.new"; mv "$f.new" "$f"`,
 ].join(" && ");
 

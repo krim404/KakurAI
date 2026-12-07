@@ -158,6 +158,11 @@ export interface TerminalApp extends AppBase {
 	commands: string[];
 	/** Ports the app serves http on: the preview opens on the first once it answers. */
 	ports?: number[];
+	/**
+	 * A guest command (sh -l, as the user) run once the first port answers: the last URL or
+	 * absolute path it prints is what the preview opens there, instead of /.
+	 */
+	portPath?: string;
 	/** Runs without a terminal: its output goes to the System log as "[id] ..." lines (launcher.ts). */
 	background?: boolean;
 	/**

@@ -148,6 +148,25 @@ RUN export HERMES_HOME=/opt/hermes HOME=/tmp/hermes-build XDG_DATA_HOME=/opt/her
     cp -a /opt/hermes-share/. /usr/share/; \
     rm -rf /opt/hermes-share; \
     chmod 0755 /usr/local/bin/hermes-desktop
+# The Webapp (apps/desktop/dist-webapp): the desktop app's renderer for a browser, served by the
+# gateway on loopback with webapp.enabled and shown in a guest web window (desktop/web/src/apps/gui/
+# hermes-web.ts). socat forwards the window's connections as the guest user, whose uid the gateway
+# checks on a launch link.
+# The checkout's bytecode: compiled after the desktop and Webapp builds, which remove it; the guest
+# user cannot write /opt.
+RUN export HERMES_HOME=/opt/hermes HOME=/tmp/hermes-build; \
+    hermes webapp --build-only; \
+    test -f /opt/hermes/hermes-agent/apps/desktop/dist-webapp/index.html; \
+    python="$(find /opt/hermes/tools -maxdepth 1 -type d -name 'python-3.14.*' | sort | tail -1)/bin/python3.14"; \
+    "$python" -I -m compileall -q -j 0 -x '/(node_modules|tests?)/' /opt/hermes/hermes-agent || true; \
+    py=$(find /opt/hermes/hermes-agent/hermes_cli /opt/hermes/hermes-agent/gateway -name '*.py' | wc -l); \
+    pyc=$(find /opt/hermes/hermes-agent/hermes_cli /opt/hermes/hermes-agent/gateway -name '*.pyc' | wc -l); \
+    echo "hermes_cli and gateway: $py sources, $pyc compiled"; \
+    test "$pyc" -ge $(( py * 9 / 10 )); \
+    rm -rf /tmp/hermes-build /opt/hermes/cache; \
+    find /opt/hermes \( ! -perm -o+r -o -type d ! -perm -o+x \) -exec chmod a+rX {} +; \
+    find /opt/hermes/installs /opt/hermes/tools \( ! -uid 1000 -o ! -gid 1000 \) -exec chown -h 1000:1000 {} +; \
+    apt-get update && apt-get install -y --no-install-recommends socat && rm -rf /var/lib/apt/lists/*
 
 # Claude Desktop from Anthropic's apt repository.
 ARG CLAUDE_DESKTOP_VERSION=18.19841.1
@@ -185,13 +204,32 @@ RUN curl -fsSLo /tmp/code-server.deb \
 
 # Hermes keeps its dependency environment and tool store per HERMES_HOME; the user's ~/.hermes
 # links to the image's, as the template's render-desktop-config does at start.
+# Its config stage and the settings the page's Hermes commands check for (desktop/web/src/apps/gui/
+# hermes*.ts, kakurai/session.ts): the Webapp listener on 9120, the model on llm.zad-giessen.de (the
+# key comes with the login), no remote model catalog or update check, the desktop app's flags. No
+# credential is created here: the gateway writes ~/.hermes/webapp/session-token at its first start.
 RUN install -d -o 1000 -g 1000 /home/user/.hermes \
     && for shared in installs tools hermes-agent; do \
          ln -s "/opt/hermes/${shared}" "/home/user/.hermes/${shared}"; \
        done \
     && chown -h 1000:1000 /home/user/.hermes/* \
     && setpriv --reuid 1000 --regid 1000 --init-groups env -u HERMES_HOME HOME=/home/user hermes --version \
-      | grep -q "^Hermes Agent v${HERMES_VERSION} "
+      | grep -q "^Hermes Agent v${HERMES_VERSION} " \
+    && setpriv --reuid 1000 --regid 1000 --init-groups env -u HERMES_HOME HOME=/home/user sh -ec ' \
+         HERMES_HOME="$HOME/.hermes" bash /opt/hermes/hermes-agent/scripts/install.sh \
+           --dir /opt/hermes/hermes-agent --non-interactive --stage config >/dev/null; \
+         set_config() { hermes config set "$1" "$2" >/dev/null || echo "WARNING: hermes config set $1 failed" >&2; }; \
+         set_config webapp.enabled true; \
+         set_config webapp.port 9120; \
+         set_config model.provider custom; \
+         set_config model.base_url https://llm.zad-giessen.de/v1; \
+         set_config model.default kubeai/qwen38-flash-next-guarded; \
+         set_config model_catalog.enabled false; \
+         set_config updates.check false; \
+         set_config desktop.manage_launcher_entry false; \
+         set_config desktop.electron_flags "[\"--ozone-platform=wayland\", \"--disable-component-update\", \"--force-prefers-reduced-motion\"]"' \
+    && test ! -e /home/user/.hermes/webapp/session-token \
+    && test ! -e /home/user/.hermes/auth.json
 
 # Zed, a Wayland window on the page.
 # renovate: datasource=github-releases depName=zed-industries/zed extractVersion=^v(?<version>.*)$
@@ -322,8 +360,21 @@ RUN --mount=type=bind,from=rootfs,target=/rootfs,rw \
     fsck.erofs /out/kakurai.erofs; \
     du -sh /rootfs; ls -l /out
 
+# The boot gate (guest/boot-gate.mjs): the image booted under unkernel's Node host without network,
+# its user session, node, pi and the Hermes app as the page starts it checked. The erofs output
+# depends on it: an image that fails the gate is never written out.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS boot-gate
+WORKDIR /src
+COPY page/package.json page/package-lock.json page/
+RUN cd page && npm ci --no-fund --no-audit
+COPY desktop/web/src/apps/gui/hermes.ts desktop/web/src/apps/gui/hermes-web.ts desktop/web/src/apps/gui/
+COPY guest/boot-gate.mjs guest/
+RUN --mount=type=bind,from=image,source=/out,target=/image \
+    mkdir /report && node guest/boot-gate.mjs /image/kakurai.erofs /report/boot-gate.txt
+
 FROM --platform=linux/arm64 scratch AS erofs
 COPY --from=image /out/kakurai.erofs /
+COPY --from=boot-gate /report/boot-gate.txt /
 
 # The page: dependencies first (they change less often), then the Nitro build with unkernel's
 # kernel, GL renderer and Vulkan translator from the relay's unkernel package. The guest image is

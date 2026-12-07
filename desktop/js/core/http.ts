@@ -205,12 +205,14 @@ export async function fetchOver(connect: GuestConnect, input: string | URL | Req
 		else bodyBytes = new Uint8Array(await req.arrayBuffer());
 	}
 
-	let head = `${method} ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${req.headers.get("host") ?? url.host}\r\n`;
-	for (const [name, value] of req.headers) {
+	// The caller's headers as given: a Request drops the names fetch() may not set (Origin, Host).
+	const sent = init?.headers !== undefined ? new Headers(init.headers) : req.headers;
+	let head = `${method} ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${sent.get("host") ?? url.host}\r\n`;
+	for (const [name, value] of sent) {
 		if (name === "host" || SKIP_REQUEST.has(name)) continue;
 		head += `${name}: ${value}\r\n`;
 	}
-	if (!req.headers.has("accept-encoding")) head += "Accept-Encoding: identity\r\n";
+	if (!sent.has("accept-encoding")) head += "Accept-Encoding: identity\r\n";
 	if (bodyStream) head += "Transfer-Encoding: chunked\r\n";
 	else if (bodyBytes) head += `Content-Length: ${bodyBytes.length}\r\n`;
 	else if (method === "POST" || method === "PUT" || method === "PATCH") head += "Content-Length: 0\r\n";
